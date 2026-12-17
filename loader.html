@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>BrewOS</title>
+<style>
+html,body{margin:0;height:100%;background:#2B1B12;color:#F3E6D0;font-family:system-ui,sans-serif}
+body{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px}
+h1{margin:0;font-size:28px}h1 span{color:#E0994F}
+p{margin:0;font-size:13px;color:#E0994F;min-height:1.2em}
+</style></head><body>
+<svg width="112" height="112" viewBox="0 0 100 100" aria-hidden="true"><g fill="#F3E6D0"><rect x="14" y="34" width="56" height="42" rx="8"/><rect x="10" y="82" width="68" height="6" rx="3"/></g><path d="M70 42h8a10 10 0 0 1 0 22h-8" fill="none" stroke="#F3E6D0" stroke-width="7"/><path d="M30 12c-6 6 6 8 0 14M44 12c-6 6 6 8 0 14M58 12c-6 6 6 8 0 14" fill="none" stroke="#E0994F" stroke-width="4" stroke-linecap="round"/></svg>
+<h1>Brew<span>OS</span></h1><p id="st">Loading…</p>
+<script>
+// The first address is tried first. Add more after it: if one is down, the next one is used.
+var SERVERS=["https://maaje9q916ya-production-0nbcy6e9.us-central1.suga.run"];
+var CACHE="brewos-loader-v1",KEY="/brewos-page";
+var st=document.getElementById("st");
+function say(t){st.textContent=t}
+function timeout(ms,p){return new Promise(function(res,rej){var t=setTimeout(function(){rej(new Error("timeout"))},ms);p.then(function(v){clearTimeout(t);res(v)},function(e){clearTimeout(t);rej(e)})})}
+function probe(s,ms){return timeout(ms,fetch(s+"/api/health",{cache:"no-store"})).then(function(r){if(!r.ok)throw 0;return s})}
+function pickServer(ms){
+  var ps=SERVERS.map(function(s){return probe(s,ms).then(function(x){return x},function(){return null})});
+  return Promise.all(ps).then(function(r){for(var i=0;i<r.length;i++)if(r[i])return r[i];return null});
+}
+function launch(html,server){
+  html=html.replace(/<head>/i,"<head><script>window.BREW_ORIGIN="+JSON.stringify(server)+";<\/script>");
+  document.open();document.write(html);document.close();
+}
+function fetchPage(server){return timeout(20000,fetch(server+"/",{cache:"no-store"})).then(function(r){if(!r.ok)throw 0;return r.text()})}
+async function main(){
+  var cache=null,saved=null;
+  try{cache=await caches.open(CACHE);var m=await cache.match(KEY);if(m)saved=await m.text()}catch(e){}
+  say(saved?"Opening…":"Waking the server…");
+  var server=await pickServer(saved?3000:15000);
+  if(saved){
+    if(server){fetchPage(server).then(function(h){if(cache&&h.length>1000)cache.put(KEY,new Response(h))}).catch(function(){})}
+    return launch(saved,server||SERVERS[0]);
+  }
+  if(!server){say("Can't reach the server. Check your connection and reload.");return}
+  var html=await fetchPage(server);
+  try{if(cache)await cache.put(KEY,new Response(html))}catch(e){}
+  launch(html,server);
+}
+main().catch(function(){say("Could not load BrewOS. Reload to try again.")});
+</script></body></html>
