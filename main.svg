@@ -1,0 +1,48 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 300" width="100%" height="100%" preserveAspectRatio="xMidYMid meet">
+<title>BrewOS</title>
+<rect width="400" height="300" fill="#2B1B12"/>
+<g fill="#F3E6D0" transform="translate(160 70) scale(.8)">
+<rect x="14" y="34" width="56" height="42" rx="8"/>
+<path d="M70 42h8a10 10 0 0 1 0 22h-8" fill="none" stroke="#F3E6D0" stroke-width="7"/>
+<rect x="10" y="82" width="68" height="6" rx="3"/>
+<path d="M30 12c-6 6 6 8 0 14M44 12c-6 6 6 8 0 14M58 12c-6 6 6 8 0 14" fill="none" stroke="#E0994F" stroke-width="4" stroke-linecap="round"/>
+</g>
+<text x="200" y="200" text-anchor="middle" font-family="system-ui,sans-serif" font-size="26" font-weight="700" fill="#F3E6D0">Brew<tspan fill="#E0994F">OS</tspan></text>
+<text id="st" x="200" y="228" text-anchor="middle" font-family="system-ui,sans-serif" font-size="12" fill="#E0994F">Loading…</text>
+<script><![CDATA[
+// The first address is tried first. Add more after it: if one is down, the next one is used.
+var SERVERS=["https://maaje9q916ya-production-0nbcy6e9.us-central1.suga.run"];
+var CACHE="brewos-loader-v1",KEY="/brewos-page";
+var st=document.getElementById("st");
+function say(t){st.textContent=t}
+function timeout(ms,p){return new Promise(function(res,rej){var t=setTimeout(function(){rej(new Error("timeout"))},ms);p.then(function(v){clearTimeout(t);res(v)},function(e){clearTimeout(t);rej(e)})})}
+function probe(s,ms){return timeout(ms,fetch(s+"/api/health",{cache:"no-store"})).then(function(r){if(!r.ok)throw 0;return s})}
+function pickServer(ms){
+  // the first server in the list that answers wins; waits for earlier ones only until the timeout
+  var ps=SERVERS.map(function(s){return probe(s,ms).then(function(x){return x},function(){return null})});
+  return Promise.all(ps).then(function(r){for(var i=0;i<r.length;i++)if(r[i])return r[i];return null});
+}
+function launch(html,server){
+  html=html.replace(/<head>/i,"<head><script>window.BREW_ORIGIN="+JSON.stringify(server)+";<\/script>");
+  var url=URL.createObjectURL(new Blob([html],{type:"text/html"}));
+  location.replace(url);
+}
+function fetchPage(server){return timeout(20000,fetch(server+"/",{cache:"no-store"})).then(function(r){if(!r.ok)throw 0;return r.text()})}
+async function main(){
+  var cache=null,saved=null;
+  try{cache=await caches.open(CACHE);var m=await cache.match(KEY);if(m)saved=await m.text()}catch(e){}
+  say(saved?"Opening…":"Waking the server…");
+  var server=await pickServer(saved?3000:15000);
+  if(saved){
+    // open the saved copy right away, refresh it for next time in the background
+    if(server){fetchPage(server).then(function(h){if(cache&&h.length>1000)cache.put(KEY,new Response(h))}).catch(function(){})}
+    return launch(saved,server||SERVERS[0]);
+  }
+  if(!server){say("Can't reach the server. Check your connection and reload.");return}
+  var html=await fetchPage(server);
+  try{if(cache)await cache.put(KEY,new Response(html))}catch(e){}
+  launch(html,server);
+}
+main().catch(function(){say("Could not load BrewOS. Reload to try again.")});
+]]></script>
+</svg>
